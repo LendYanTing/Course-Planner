@@ -38,15 +38,19 @@ class CalendarBackground extends ConsumerWidget {
   const CalendarBackground({
     super.key,
     required this.child,
-    this.minScrimOpacity = 0.0,
+    this.contentFill = 0.0,
   });
 
   final Widget child;
 
-  /// Lower bound for the readability scrim. The week/month pages pass a
-  /// minimum so a wallpaper never washes out the timetable even when the
-  /// user's scrim is 0.
-  final double minScrimOpacity;
+  /// Additional translucent surface layer between the wallpaper and [child].
+  ///
+  /// The 课表 grid gets this look from its own tinted period rows; the week and
+  /// month views have no such rows, so the page passes a fill to keep their
+  /// text readable over the wallpaper. It is independent of the user's scrim
+  /// (which dims the wallpaper everywhere) and deliberately not applied to the
+  /// grid, where it would double the wash.
+  final double contentFill;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,18 +58,21 @@ class CalendarBackground extends ConsumerWidget {
     if (!config.hasBackground) return child;
 
     final scheme = Theme.of(context).colorScheme;
-    final scrim = config.scrimOpacity < minScrimOpacity
-        ? minScrimOpacity
-        : config.scrimOpacity;
     return Stack(
       fit: StackFit.expand,
       children: [
         _BackgroundLayer(config: config),
-        if (scrim > 0)
+        if (config.scrimOpacity > 0)
           // The scrim only tints; taps must reach the page under it.
           IgnorePointer(
             child: ColoredBox(
-              color: scheme.surface.withValues(alpha: scrim),
+              color: scheme.surface.withValues(alpha: config.scrimOpacity),
+            ),
+          ),
+        if (contentFill > 0)
+          IgnorePointer(
+            child: ColoredBox(
+              color: scheme.surfaceContainer.withValues(alpha: contentFill),
             ),
           ),
         child,

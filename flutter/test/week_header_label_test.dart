@@ -29,8 +29,7 @@ void main() {
     });
   });
 
-  group('weeksFromThisWeek', () {
-    test('counts whole weeks between local Mondays', () {
+  group('weeksFromThisWeek', () {    test('counts whole weeks between local Mondays', () {
       final wednesday = ut.fromLocalParts(2026, 11, 25, 10, 0);
       final thisMonday = mondayOf(ut, wednesday);
 
@@ -49,6 +48,26 @@ void main() {
 
     test('is null while the server clock has not answered', () {
       expect(weeksFromThisWeek(ut, mondayOf(ut, ut.fromLocalParts(2026, 11, 25, 9, 0)), null), isNull);
+    });
+  });
+
+  group('timelineDayWidth', () {
+    test('divides the viewport so the seven columns exactly fill it', () {
+      for (final width in [360.0, 393.0, 412.0, 524.0, 900.0]) {
+        final day = timelineDayWidth(width);
+        expect(day * 7 + 46.0, closeTo(width, 0.001));
+      }
+    });
+
+    test('a phone is not forced wider than its header columns', () {
+      // The old 56 dp floor pushed a 360 dp phone to 7 × 56 + 46 = 438 dp,
+      // clipping 周日 and shifting every column under the wrong header cell.
+      expect(timelineDayWidth(360), lessThan(56));
+      expect(timelineDayWidth(360) * 7 + 46.0, closeTo(360, 0.001));
+    });
+
+    test('never returns a negative width for a collapsed viewport', () {
+      expect(timelineDayWidth(0), greaterThanOrEqualTo(0));
     });
   });
 }

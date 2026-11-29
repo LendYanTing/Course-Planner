@@ -179,10 +179,18 @@ class _MonthViewContentState extends ConsumerState<MonthViewContent> {
   }
 
   /// The wallpaper layer, or the plain content when the host already paints it.
-  Widget _wrapBackground(Widget child) =>
-      widget.paintBackground
-          ? CalendarBackground(minScrimOpacity: 0.45, child: child)
-          : child;
+  ///
+  /// Month cells are mostly transparent, unlike the 课表 rows, so the page adds
+  /// a soft surface fill to keep the grid readable over a wallpaper.
+  Widget _wrapBackground(Widget child) {
+    if (!widget.paintBackground) return child;
+    final hasBackground = ref.watch(backgroundConfigProvider).hasBackground;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return CalendarBackground(
+      contentFill: hasBackground ? (isDark ? 0.50 : 0.32) : 0.0,
+      child: child,
+    );
+  }
 
   /// 「今天」: step straight to the month containing now. Within the displayed
   /// month there is nothing to shift, so report the day itself instead.

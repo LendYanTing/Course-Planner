@@ -665,7 +665,7 @@ void main() {
 
     // Off by default: only the start time labels each row.
     expect(find.text('08:00'), findsOneWidget);
-    expect(find.text('– 08:45'), findsNothing);
+    expect(find.text('08:45'), findsNothing);
 
     final container = ProviderScope.containerOf(
       tester.element(find.byType(GridViewContent)),
@@ -673,8 +673,10 @@ void main() {
     await container.read(showPeriodEndTimeProvider.notifier).set(true);
     await tester.pumpAndSettle();
 
-    expect(find.text('– 08:45'), findsOneWidget);
-    expect(find.text('– 09:40'), findsOneWidget);
+    // The end time sits under the start with no dash, so both stay centred.
+    expect(find.text('08:45'), findsOneWidget);
+    expect(find.text('09:40'), findsOneWidget);
+    expect(find.text('– 08:45'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

@@ -610,7 +610,7 @@ class _GridCanvasState extends State<_GridCanvas> {
                           ),
                           if (widget.showPeriodEndTime)
                             Text(
-                              '– ${_hhmm(layout.rows[i].end)}',
+                              _hhmm(layout.rows[i].end),
                               style: TextStyle(
                                 fontSize: 9,
                                 height: 1.05,

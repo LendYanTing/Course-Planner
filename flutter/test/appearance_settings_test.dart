@@ -52,14 +52,14 @@ void main() {
   Widget calendar(
     ProviderContainer container, {
     required Widget child,
-    double minScrimOpacity = 0,
+    double contentFill = 0,
   }) {
     return UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AppTheme.light(),
         home: CalendarBackground(
-          minScrimOpacity: minScrimOpacity,
+          contentFill: contentFill,
           child: child,
         ),
       ),
@@ -244,7 +244,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('CalendarBackground keeps a scrim floor for week/month content',
+  testWidgets('CalendarBackground content fill sits over the wallpaper only',
       (tester) async {
     final container = createContainer();
     await container
@@ -257,7 +257,7 @@ void main() {
     await tester.pumpWidget(
       calendar(
         container,
-        minScrimOpacity: 0.35,
+        contentFill: 0.32,
         child: const SizedBox.expand(child: Center(child: Text('页面内容'))),
       ),
     );
@@ -265,30 +265,34 @@ void main() {
 
     final scheme =
         Theme.of(tester.element(find.text('页面内容'))).colorScheme;
-    Color scrimColor(double alpha) => scheme.surface.withValues(alpha: alpha);
 
-    // The user asked for no scrim, but the timetable needs a readable floor.
+    // Week/month get the surface fill instead of a scrim floor, so a scrim of
+    // 0 still means "no wallpaper veil" everywhere.
     expect(
       find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == scrimColor(0.35),
+        (w) =>
+            w is ColoredBox &&
+            w.color == scheme.surfaceContainer.withValues(alpha: 0.32),
       ),
       findsOneWidget,
     );
     expect(
       find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == scrimColor(0),
+        (w) =>
+            w is ColoredBox &&
+            w.color == scheme.surface.withValues(alpha: 0),
       ),
       findsNothing,
     );
 
-    // A user scrim above the floor still wins.
+    // The user's scrim still applies on top of the fill.
     await container
         .read(backgroundConfigProvider.notifier)
         .setScrimOpacity(0.6);
     await tester.pump();
     expect(
       find.byWidgetPredicate(
-        (w) => w is ColoredBox && w.color == scrimColor(0.6),
+        (w) => w is ColoredBox && w.color == scheme.surface.withValues(alpha: 0.6),
       ),
       findsOneWidget,
     );

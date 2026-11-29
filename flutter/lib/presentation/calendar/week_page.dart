@@ -26,6 +26,15 @@ import 'month_view_content.dart' show MonthViewContent, weekGutterLabel;
 const double _hourPx = 48.0;
 const double _timeGutter = 46.0;
 
+/// Width of one day column in the 周 timeline.
+///
+/// The header splits the same space with seven `Expanded` cells, so the body
+/// must divide it the same way. An earlier 56 dp floor made the body wider
+/// than the header on a phone: the columns drifted right and 周日 was clipped
+/// behind the wrong header.
+double timelineDayWidth(double viewportWidth) =>
+    math.max(1.0, (viewportWidth - _timeGutter) / 7);
+
 /// 日程 page view modes: period Grid (纯课表), continuous 7×24 timeline, and the
 /// month grid. The names match the persisted [WeekViewModeController] strings.
 enum WeekViewMode { timeline, grid, month }
@@ -523,9 +532,12 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
       // The period title above carries the period controls (menu: 回到当前周 /
       // 课程可长按拖动 / 选择日期), so the body is just the sliding timetable.
       body: CalendarBackground(
-        // Week/month content is mostly transparent, so a wallpaper can wash
-        // out the timetable even with the user's scrim low. Keep a floor.
-        minScrimOpacity: hasBackground ? 0.45 : 0.0,
+        // 课表 rows carry their own tint, so the page adds none there. The
+        // timeline and month grids have no row fill: a softer surface layer
+        // keeps them readable over the wallpaper in light and dark alike.
+        contentFill: !hasBackground || viewMode == WeekViewMode.grid
+            ? 0.0
+            : (Theme.of(context).brightness == Brightness.dark ? 0.50 : 0.32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -612,7 +624,8 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
     ScrollController timelineScroll,
   ) {
     return LayoutBuilder(builder: (context, constraints) {
-      final dayWidth = math.max(56.0, (constraints.maxWidth - _timeGutter) / 7);
+      // Same split as the header's seven Expanded cells, no floor.
+      final dayWidth = timelineDayWidth(constraints.maxWidth);
       final totalHeight = _hourPx * 24;
       // Cached for [_centerTimelineOnNow], which runs outside the layout phase.
       _timelineViewport = constraints.maxHeight;
