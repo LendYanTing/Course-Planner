@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../app/theme.dart';
 import '../../core/error/api_exception.dart';
 import '../../core/time/user_time.dart';
+import '../../data/local/entities_snapshot.dart';
 import '../../data/local/view_models.dart';
 import '../../domain/calendar_event.dart';
 import '../../domain/todo.dart';
@@ -20,6 +21,7 @@ import '../../state/sync_controller.dart';
 import '../../state/event_projection.dart';
 import '../adaptive/adaptive.dart';
 import '../widgets/calendar_background.dart';
+import 'deadline_detail.dart';
 import 'grid_view.dart';
 import 'month_view_content.dart' show MonthViewContent, weekGutterLabel;
 
@@ -474,7 +476,7 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
                   ),
                   Expanded(
                     child: _buildGrid(userTime, days, events, now, cardStyle,
-                        _timelineScrollFor(pageKey)),
+                        _timelineScrollFor(pageKey), snap),
                   ),
                 ],
               );
@@ -622,6 +624,7 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
     DateTime? now,
     CourseCardStyle style,
     ScrollController timelineScroll,
+    EntitiesSnapshot? snapshot,
   ) {
     return LayoutBuilder(builder: (context, constraints) {
       // Same split as the header's seven Expanded cells, no floor.
@@ -706,6 +709,12 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
                           dayIndex: dayIndex,
                           dayWidth: dayWidth,
                           totalHeight: totalHeight,
+                          onTap: () => showDeadlineDetail(
+                            context,
+                            event: event,
+                            userTime: userTime,
+                            snapshot: snapshot,
+                          ),
                         ),
                     ]),
                   ),
@@ -1394,6 +1403,9 @@ class _NowTicker extends ConsumerWidget {
   }
 }
 
+/// A deadline on the 周 timeline: the 课表 grid's pill, centred on the due
+/// minute instead of pinned to a row. The pill carries the todo title and the
+/// time; tapping it opens the same task detail the grid shows.
 class _DeadlineMarker extends StatelessWidget {
   const _DeadlineMarker({
     required this.event,
@@ -1401,6 +1413,7 @@ class _DeadlineMarker extends StatelessWidget {
     required this.dayIndex,
     required this.dayWidth,
     required this.totalHeight,
+    required this.onTap,
   });
 
   final UiEvent event;
@@ -1408,22 +1421,48 @@ class _DeadlineMarker extends StatelessWidget {
   final int dayIndex;
   final double dayWidth;
   final double totalHeight;
+  final VoidCallback onTap;
+
+  static const _height = 18.0;
 
   @override
   Widget build(BuildContext context) {
     final local = userTime.localFromUtc(event.startUtc);
     final minute = local.hour * 60 + local.minute;
+    final y = minute / 1440 * totalHeight;
     return Positioned(
-      left: dayIndex * dayWidth,
-      top: minute / 1440 * totalHeight - 1,
-      width: dayWidth,
-      child: Container(
-        height: 2,
-        color: AppTheme.deadlineColor,
-        child: const SizedBox.shrink(),
+      left: dayIndex * dayWidth + 2,
+      top: (y - _height / 2).clamp(0.0, totalHeight - _height),
+      width: math.max(dayWidth - 4, 1.0),
+      height: _height,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFEBEE),
+            border: Border.all(color: AppTheme.deadlineColor),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            '${event.title} · ${_hhmm(minute)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 8.5,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.deadlineColor,
+            ),
+          ),
+        ),
       ),
     );
   }
+
+  static String _hhmm(int minute) =>
+      '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
 }
 
 /// How the quick-create sheet sources its todo.

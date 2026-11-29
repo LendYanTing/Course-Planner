@@ -10,12 +10,12 @@ import '../../data/local/entities_snapshot.dart';
 import '../../data/local/view_models.dart';
 import '../../domain/calendar.dart';
 import '../../domain/calendar_event.dart';
-import '../../domain/todo.dart';
 import '../../state/calendar_controller.dart';
 import '../../state/prefs.dart';
 import '../../state/event_projection.dart';
 import '../../state/sync_controller.dart';
 import '../adaptive/adaptive.dart';
+import 'deadline_detail.dart';
 import 'month_page.dart' show weekGutterLabel;
 
 /// Grid (纯课表) view — spec docs/grid-view-web.md.
@@ -815,7 +815,12 @@ class _GridCanvasState extends State<_GridCanvas> {
       height: 18,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _showDeadlineDetail(e),
+        onTap: () => showDeadlineDetail(
+          context,
+          event: e,
+          userTime: widget.userTime,
+          snapshot: widget.snapshot,
+        ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           alignment: Alignment.centerLeft,
@@ -838,94 +843,6 @@ class _GridCanvasState extends State<_GridCanvas> {
       ),
     );
   }
-
-  /// Deadline detail: exact due instant, how many time blocks the task has,
-  /// and which of them are completed.
-  Future<void> _showDeadlineDetail(UiEvent e) async {
-    final snap = widget.snapshot;
-    final blocks = <TodoBlock>[
-      if (snap != null) ...liveBlocks(snap, todoId: e.sourceId).map((l) => l.value),
-    ]..sort((a, b) => a.startAt.compareTo(b.startAt));
-    final done = blocks.where((b) => b.status == BlockStatus.completed).length;
-    final local = widget.userTime.localFromUtc(e.startUtc);
-
-    await showAppDialog<void>(
-      context: context,
-      title: e.title,
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              const Icon(Icons.flag, size: 16, color: AppTheme.deadlineColor),
-              const SizedBox(width: 6),
-              Text('${e.reminder ? '提醒' : '截止'} ${_dateTime(local)}',
-                  style: const TextStyle(color: AppTheme.deadlineColor, fontWeight: FontWeight.w600)),
-            ]),
-            const SizedBox(height: 10),
-            Text('时间块 $done/${blocks.length} 已完成',
-                style: const TextStyle(fontSize: 13)),
-            if (blocks.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text('尚未安排时间块', style: TextStyle(fontSize: 12, color: Colors.grey)),
-              )
-            else
-              for (final b in blocks) _blockRow(b),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context, rootNavigator: true).pop(), child: const Text('关闭')),
-      ],
-    );
-  }
-
-  Widget _blockRow(TodoBlock b) {
-    final s = widget.userTime.localFromUtc(b.startAt);
-    final e = widget.userTime.localFromUtc(b.endAt);
-    final completed = b.status == BlockStatus.completed;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            completed ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 15,
-            color: completed ? Colors.green : Colors.grey,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${s.month}月${s.day}日 ${_hhmm(s.hour * 60 + s.minute)}'
-                    ' – ${e.month}月${e.day}日 ${_hhmm(e.hour * 60 + e.minute)}'
-                    ' · ${_blockStatusLabel(b.status)}',
-                    style: const TextStyle(fontSize: 12)),
-                if (b.blockNote != null && b.blockNote!.isNotEmpty)
-                  Text(b.blockNote!,
-                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _blockStatusLabel(BlockStatus s) => switch (s) {
-        BlockStatus.scheduled => '已安排',
-        BlockStatus.inProgress => '进行中',
-        BlockStatus.completed => '已完成',
-        BlockStatus.skipped => '已跳过',
-      };
-
-  String _dateTime(DateTime local) =>
-      '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
-      '${_hhmm(local.hour * 60 + local.minute)}';
 
   /// The 上午/下午 boundary: a solid rule between the two tinted halves. The
   /// capsule label was removed — the background tint change plus this rule
