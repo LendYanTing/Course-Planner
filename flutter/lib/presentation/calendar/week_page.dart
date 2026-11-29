@@ -132,6 +132,15 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
   /// arrives, so a wrong device clock cannot open the page on the wrong week.
   bool _alignedToServerNow = false;
 
+  /// Local "now" from the last build. Resuming compares the *current* week
+  /// against this, not against the week on screen: browsing to another week
+  /// must survive a focus change (Windows reports exactly that as resume).
+  DateTime? _lastNowLocal;
+
+  /// When the app last left the foreground, so a quick alt-tab does not
+  /// re-center the timeline while a real background stint does.
+  DateTime? _leftForegroundAt;
+
   @override
   void initState() {
     super.initState();
@@ -152,18 +161,49 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
     super.dispose();
   }
 
-  /// Coming back from the background: the clock may be hours stale and the
-  /// timeline was scrolled long ago. Re-read the clock (the ticker re-emits at
-  /// once), make sure this week is on screen, then re-center on "now".
+  /// Coming back from the background: re-read the clock (the ticker re-emits
+  /// at once) and follow it to the new week only when the week itself rolled
+  /// over. A week the user browsed to stays put — on Windows, alt-tabbing the
+  /// window away and back must not throw them back to this week.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed || !mounted) return;
+    if (state != AppLifecycleState.resumed) {
+      if (state == AppLifecycleState.inactive ||
+          state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden) {
+        _leftForegroundAt ??= DateTime.now();
+      }
+      return;
+    }
+    if (!mounted) return;
     ref.read(clockRevisionProvider.notifier).bump();
+    final awayFor = _leftForegroundAt == null
+        ? Duration.zero
+        : DateTime.now().difference(_leftForegroundAt!);
+    _leftForegroundAt = null;
+    final jumped = _jumpToTodayIfWeekChanged();
     setState(() {});
+    // A fresh page centers itself; only a long absence re-centers the
+    // timeline the user may have scrolled.
+    if (jumped || awayFor < const Duration(minutes: 5)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (!_jumpToTodayIfNeeded()) _centerTimelineOnNow();
+      if (mounted) _centerTimelineOnNow();
     });
+  }
+
+  /// Follow the clock to today's week only if the current week changed while
+  /// the app was away (midnight rollover, long sleep). Never because the user
+  /// is looking at another week.
+  bool _jumpToTodayIfWeekChanged() {
+    final userTime = ref.read(userTimeProvider);
+    if (userTime == null) return false;
+    final local =
+        userTime.localFromUtc(_currentNowUtc() ?? DateTime.now().toUtc());
+    final last = _lastNowLocal;
+    _lastNowLocal = local;
+    if (last == null || _weekStart(last) == _weekStart(local)) return false;
+    _anchor = local;
+    return true;
   }
 
   /// Switch view mode without touching [_anchor]: the same period (week or
@@ -412,6 +452,8 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
     ));
     final semesterWeek = ref.watch(semesterWeekProvider(days.first));
     final nowLocal = userTime.localFromUtc(now ?? DateTime.now().toUtc());
+    // Remembered so a resume can tell a week rollover from a browse.
+    _lastNowLocal = nowLocal;
     final rangeText = days.length == 7
         ? '${days.first.month}月${days.first.day}日 – ${days.last.month}月${days.last.day}日'
         : '';
