@@ -607,4 +607,74 @@ void main() {
     expect(deco.borderRadius, BorderRadius.circular(16));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the period gutter prints the end time only when asked',
+      (tester) async {
+    final ut = UserTime.tryCreate('Asia/Shanghai')!;
+    final days = <tz.TZDateTime>[
+      for (var i = 0; i < 7; i++) tz.TZDateTime(ut.location, 2026, 9, 7 + i),
+    ];
+    final snapshot = EntitiesSnapshot(
+      rows: [
+        EntityRow(
+          entityType: EntityTypes.calendar,
+          entityId: 'cal1',
+          revision: 1,
+          payload: {
+            'id': 'cal1', 'name': '2026秋', 'firstDay': '2026-09-07',
+            'totalWeeks': 16, 'revision': 1,
+          },
+        ),
+        for (final p in [(1, '08:00', '08:45'), (2, '08:55', '09:40')])
+          EntityRow(
+            entityType: EntityTypes.period,
+            entityId: 'p${p.$1}',
+            revision: 1,
+            payload: {
+              'id': 'p${p.$1}', 'calendarId': 'cal1', 'periodNo': p.$1,
+              'startLocal': p.$2, 'endLocal': p.$3, 'revision': 1,
+            },
+          ),
+      ],
+      pendingOps: const [],
+      conflicts: const [],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [prefStoreProvider.overrideWithValue(MemoryPrefs())],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 900,
+              height: 700,
+              child: GridViewContent(
+                userTime: ut,
+                days: days,
+                events: const [],
+                snapshot: snapshot,
+                nowUtc: null,
+                onCommitMove: (e, s, en) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Off by default: only the start time labels each row.
+    expect(find.text('08:00'), findsOneWidget);
+    expect(find.text('– 08:45'), findsNothing);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(GridViewContent)),
+    );
+    await container.read(showPeriodEndTimeProvider.notifier).set(true);
+    await tester.pumpAndSettle();
+
+    expect(find.text('– 08:45'), findsOneWidget);
+    expect(find.text('– 09:40'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

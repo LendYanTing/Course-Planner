@@ -137,6 +137,43 @@ class MonthCellHeightController extends Notifier<double> {
 final monthCellHeightProvider =
     NotifierProvider<MonthCellHeightController, double>(MonthCellHeightController.new);
 
+/// Whether the 课表 grid's period gutter also prints each period's end time.
+///
+/// Off by default: the extra line makes the gutter busier, and most users only
+/// need the start time to find the row.
+class ShowPeriodEndTimeController extends Notifier<bool> {
+  static const _key = 'show_period_end_time';
+
+  @override
+  bool build() {
+    _restore();
+    return false;
+  }
+
+  Future<void> _restore() async {
+    try {
+      final value = await ref.read(prefStoreProvider).read(_key);
+      if (value != null) state = value == 'true';
+    } on Object {
+      // Best effort: keep the default.
+    }
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    try {
+      await ref.read(prefStoreProvider).write(_key, '$value');
+    } on Object {
+      // Best effort.
+    }
+  }
+}
+
+final showPeriodEndTimeProvider =
+    NotifierProvider<ShowPeriodEndTimeController, bool>(
+  ShowPeriodEndTimeController.new,
+);
+
 /// How many completed todos the history page renders (0 = all). Persisted.
 class CompletedHistoryLimitController extends Notifier<int> {
   static const _key = 'completed_history_limit';

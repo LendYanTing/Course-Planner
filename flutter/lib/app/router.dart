@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -396,6 +397,15 @@ class _CoursePlannerAppState extends ConsumerState<CoursePlannerApp>
       title: 'Course Planner',
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: scaffoldMessengerKey,
+      // The whole UI is Chinese; without these Material's date/time pickers
+      // fall back to English ("Select date", "November 2026", "Cancel/OK").
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: AppTheme.light(variant, lightScheme),
       darkTheme: AppTheme.dark(variant, darkScheme),
       themeMode: themeConfig.mode,

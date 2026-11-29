@@ -472,8 +472,12 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
 
     return Scaffold(
       // A configured wallpaper shows through the page: everything that is not
-      // explicitly tinted must stay transparent.
-      backgroundColor: hasBackground ? Colors.transparent : null,
+      // explicitly tinted must stay transparent. Without one, keep the canvas
+      // one tonal step above the darkest surface so the empty area under the
+      // last 课表 row does not read as a black band.
+      backgroundColor: hasBackground
+          ? Colors.transparent
+          : Theme.of(context).colorScheme.surfaceContainerLow,
       appBar: AppTopBar(
         // The title is the period control now: it shows the semester week as
         // the headline (date range underneath) and opens the actions menu.
@@ -519,6 +523,9 @@ class _WeekPageState extends ConsumerState<WeekPage> with WidgetsBindingObserver
       // The period title above carries the period controls (menu: 回到当前周 /
       // 课程可长按拖动 / 选择日期), so the body is just the sliding timetable.
       body: CalendarBackground(
+        // Week/month content is mostly transparent, so a wallpaper can wash
+        // out the timetable even with the user's scrim low. Keep a floor.
+        minScrimOpacity: hasBackground ? 0.45 : 0.0,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -944,7 +951,7 @@ class _WeekHeader extends StatelessWidget {
               Expanded(
                 child: _DayHeader(
                   label: '周${_weekDays[i]}',
-                  date: '${days[i].month}/${days[i].day}',
+                  date: '${days[i].day}',
                   isToday: days[i].year == todayLocal?.year &&
                       days[i].month == todayLocal?.month &&
                       days[i].day == todayLocal?.day,

@@ -239,30 +239,38 @@ class _GridViewContentState extends ConsumerState<GridViewContent> {
           child: LayoutBuilder(builder: (context, constraints) {
             final dayWidth = (constraints.maxWidth - GridViewContent.leftWidth) / 7;
             final layout = _GridLayout(rows, widget.rowHeight);
+            // The grid never leaves a bare strip of page/wallpaper under its
+            // last row: the canvas also covers the gesture inset and, on a
+            // short timetable, the rest of the viewport — tinted like the last
+            // row instead of showing the page (or a dark wallpaper tail).
+            final safeBottom = MediaQuery.paddingOf(context).bottom;
+            final fillHeight =
+                layout.height + safeBottom < constraints.maxHeight
+                    ? constraints.maxHeight
+                    : layout.height + safeBottom;
             // The scrollable keeps the DEFAULT drag devices: disabling them (an
             // earlier workaround for tiles losing drags to the scroll view)
             // kills touch scrolling outright. Tiles use a vertical-drag
             // recogniser instead, which competes on equal footing and wins
             // because it is hit-tested first.
             return SingleChildScrollView(
-              // The floating nav bar overlaps the viewport (extendBody), so the
-              // last period row must be able to scroll above it.
-              padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
               physics: const AlwaysScrollableScrollPhysics(),
               child: SizedBox(
                 width: constraints.maxWidth,
-                height: layout.height,
+                height: fillHeight,
                 child: _GridCanvas(
                   userTime: widget.userTime,
                   days: widget.days,
                   events: widget.events,
                   snapshot: widget.snapshot,
                   layout: layout,
+                  fillHeight: fillHeight,
                   dayWidth: dayWidth,
                   courseEditable: widget.courseEditable,
                   noonBoundaryMinutes: widget.noonBoundaryMinutes,
                   cardStyle: widget.cardStyle,
                   hasBackground: widget.hasBackground,
+                  showPeriodEndTime: ref.watch(showPeriodEndTimeProvider),
                   onCommitMove: widget.onCommitMove,
                   onEmptySlotTap: widget.onEmptySlotTap,
                   onMessage: (m) {
@@ -414,6 +422,8 @@ class _GridCanvas extends StatefulWidget {
     required this.onMessage,
     this.cardStyle,
     this.hasBackground = false,
+    this.showPeriodEndTime = false,
+    this.fillHeight = 0,
     this.onEmptySlotTap,
   });
 
@@ -433,6 +443,14 @@ class _GridCanvas extends StatefulWidget {
   /// Whether a wallpaper sits behind the canvas (see
   /// [GridViewContent.hasBackground]).
   final bool hasBackground;
+
+  /// Whether the period gutter prints each row's end time under its start.
+  final bool showPeriodEndTime;
+
+  /// Height the canvas must cover; above [layout]'s height the leftover is
+  /// tinted like the last period row so no bare background shows under the
+  /// timetable. 0 means "exactly the rows".
+  final double fillHeight;
 
   /// Minute-of-day where the afternoon band starts (local preference).
   final int noonBoundaryMinutes;
@@ -485,12 +503,46 @@ class _GridCanvasState extends State<_GridCanvas> {
       }
     }
     final placed = _place(layout);
+    final lastAfternoon =
+        pmStart >= 0 && layout.rows.isNotEmpty && layout.rows.length - 1 >= pmStart;
 
     return Container(
       key: _canvasKey,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
+          // Below the last period the canvas keeps painting the grid's own
+          // tint down to the viewport edge instead of exposing the bare page
+          // (or the dark tail of a wallpaper), which read as a black band.
+          if (widget.fillHeight > layout.height)
+            Positioned(
+              top: layout.height,
+              left: 0,
+              right: 0,
+              height: widget.fillHeight - layout.height,
+              child: DecoratedBox(
+                // DecoratedBox rather than ColoredBox: widget tests count the
+                // row tints by finding ColoredBoxes, and the filler is not a row.
+                decoration: BoxDecoration(
+                  color: rowTint(afternoon: lastAfternoon),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: GridViewContent.leftWidth,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          right: BorderSide(
+                            color: colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           for (var i = 0; i < layout.rows.length; i++)
             Positioned(
               top: i * rowHeight,
@@ -528,28 +580,45 @@ class _GridCanvasState extends State<_GridCanvas> {
                         bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
                       ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${layout.rows[i].periodNo}',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: pmStart >= 0 && i >= pmStart
-                                ? (isDark ? colors.tertiary : const Color(0xFFE07B39))
-                                : (isDark ? colors.primary : const Color(0xFF3A6FB0)),
+                    // Three lines (number, start, optional end) must survive
+                    // big text sizes inside a 46–80 dp row, so the block scales
+                    // down instead of overflowing.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${layout.rows[i].periodNo}',
+                            style: TextStyle(
+                              fontSize: 17,
+                              height: 1.05,
+                              fontWeight: FontWeight.bold,
+                              color: pmStart >= 0 && i >= pmStart
+                                  ? (isDark ? colors.tertiary : const Color(0xFFE07B39))
+                                  : (isDark ? colors.primary : const Color(0xFF3A6FB0)),
+                            ),
                           ),
-                        ),
-                        Text(
-                          _hhmm(layout.rows[i].start),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w500,
-                            color: colors.onSurfaceVariant,
+                          Text(
+                            _hhmm(layout.rows[i].start),
+                            style: TextStyle(
+                              fontSize: 10,
+                              height: 1.1,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                          if (widget.showPeriodEndTime)
+                            Text(
+                              '– ${_hhmm(layout.rows[i].end)}',
+                              style: TextStyle(
+                                fontSize: 9,
+                                height: 1.05,
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   for (var d = 0; d < 7; d++)

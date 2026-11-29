@@ -635,6 +635,14 @@ Widget _courseSection(
         trailing: const Icon(Icons.chevron_right),
         onTap: () => _pickTileTextLines(context, ref),
       ),
+      SwitchListTile(
+        secondary: const Icon(Icons.schedule_outlined),
+        title: const Text('节次栏显示结束时间'),
+        subtitle: const Text('在左侧开始时间下方显示本节结束时间'),
+        value: ref.watch(showPeriodEndTimeProvider),
+        onChanged: (value) =>
+            ref.read(showPeriodEndTimeProvider.notifier).set(value),
+      ),
       ListTile(
         leading: const Icon(Icons.calendar_view_month),
         title: const Text('月视图格子高度'),
@@ -1103,6 +1111,7 @@ Future<void> _resetAppearance(BuildContext context, WidgetRef ref) async {
   await ref
       .read(noonBoundaryProvider.notifier)
       .set(NoonBoundaryController.defaultMinutes);
+  await ref.read(showPeriodEndTimeProvider.notifier).set(false);
 }
 
 /// Line budget for course tiles: long room names ("逸夫楼201-阶梯教室") need more

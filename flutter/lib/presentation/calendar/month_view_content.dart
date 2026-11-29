@@ -136,7 +136,20 @@ class _MonthViewContentState extends ConsumerState<MonthViewContent> {
               for (final w in ['一', '二', '三', '四', '五', '六', '日'])
                 Expanded(
                   child: Center(
-                    child: Text(w, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    child: Text(
+                      w,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        // Colors.grey faded into a light wallpaper; the
+                        // scheme's variant colour stays readable with and
+                        // without a background.
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant
+                            .withValues(alpha: 0.9),
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -167,7 +180,9 @@ class _MonthViewContentState extends ConsumerState<MonthViewContent> {
 
   /// The wallpaper layer, or the plain content when the host already paints it.
   Widget _wrapBackground(Widget child) =>
-      widget.paintBackground ? CalendarBackground(child: child) : child;
+      widget.paintBackground
+          ? CalendarBackground(minScrimOpacity: 0.45, child: child)
+          : child;
 
   /// 「今天」: step straight to the month containing now. Within the displayed
   /// month there is nothing to shift, so report the day itself instead.
