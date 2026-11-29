@@ -212,6 +212,12 @@ syncSeq
 deletedAt
 ```
 
+push 的冲突响应里，服务器已删除 / 从未存在的实体用 `{"deleted": true}` /
+`{"missing": true}` 表示。客户端必须把它们同样当作 tombstone：写入本地影子时标记
+已删除（不能当成没有字段的正常实体），并隐藏该行。否则会渲染出空白待办、无名称
+标签，用户对这些行的操作还会产生 `entityId` 为空的 operation，被服务器以
+`VALIDATION_ERROR`（entityId 必须是 UUID）拒绝，并连带阻塞整批 push。
+
 ## 15. Client Delete
 
 客户端离线删除：

@@ -7,8 +7,8 @@ class AppInfo {
   AppInfo._();
 
   /// `version:` in pubspec.yaml, without the `+build` part.
-  static const version = '1.0.3';
-  static const build = 17;
+  static const version = '1.0.4';
+  static const build = 18;
 
   static const versionLabel = '$version+$build';
 

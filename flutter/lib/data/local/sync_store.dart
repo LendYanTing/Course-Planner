@@ -24,7 +24,15 @@ class EntityRow {
   final DateTime? updatedAt;
   final DateTime? deletedAt;
 
-  bool get deleted => deletedAt != null;
+  /// A row is gone when the mirror was told so explicitly. Server conflict
+  /// snapshots use `{"deleted": true}` / `{"missing": true}` instead of a
+  /// `deletedAt`, so those markers count as a tombstone too: storing one as a
+  /// live row used to surface as a blank todo / name-less tag, and any action
+  /// on it addressed an empty entity id.
+  bool get deleted =>
+      deletedAt != null ||
+      payload['deleted'] == true ||
+      payload['missing'] == true;
 }
 
 /// Thin typed access to the drift tables plus JSON marshalling. All sync
@@ -68,13 +76,18 @@ class SyncStore {
   // ---- entity mirror ------------------------------------------------------
 
   Future<void> upsertEntityRow(EntityRow row) async {
+    // A payload that *is* the tombstone marker (server conflict snapshot) must
+    // be recorded as a deleted row, never as live data with no fields.
+    final gone =
+        row.deletedAt != null || row.payload['deleted'] == true || row.payload['missing'] == true;
+    final deletedAt = gone ? (row.deletedAt ?? DateTime.now().toUtc()) : null;
     await db.into(db.entities).insertOnConflictUpdate(EntitiesCompanion.insert(
           entityType: row.entityType,
           entityId: row.entityId,
           payload: jsonEncodeJsonSafe(row.payload),
           revision: row.revision,
           updatedAt: Value(row.updatedAt),
-          deletedAt: Value(row.deletedAt),
+          deletedAt: Value(deletedAt),
         ));
   }
 
@@ -176,6 +189,30 @@ class SyncStore {
           ),
         );
   }
+
+  /// Drops queued operations the server can never accept: the API validates
+  /// `entityId` as a UUID, so an empty (or otherwise malformed) id makes the
+  /// whole push fail with 422 and stalls every other operation behind it.
+  ///
+  /// Such ops can only come from acting on a malformed row, so dropping them is
+  /// lossless. Returns how many were removed.
+  Future<int> dropInvalidOps() async {
+    final rows = await db.select(db.pendingOps).get();
+    var dropped = 0;
+    for (final row in rows) {
+      if (isUuid(row.entityId)) continue;
+      await removeOp(row.operationId);
+      dropped++;
+    }
+    return dropped;
+  }
+
+  static final _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  /// True for a canonical UUID string (the only id shape the API accepts).
+  static bool isUuid(String value) => _uuidPattern.hasMatch(value);
 
   Future<void> removeOp(String operationId) async {
     await (db.delete(db.pendingOps)

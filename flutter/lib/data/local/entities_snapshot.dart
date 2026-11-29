@@ -96,7 +96,7 @@ List<EffectiveEntity> effectiveFor(EntitiesSnapshot snapshot, String entityType)
     // A canonical tombstone stays hidden unless a queued local update
     // revives the entity optimistically (it will surface as a conflict if
     // the server really deleted it).
-    var locallyDeleted = row.deletedAt != null;
+    var locallyDeleted = row.deleted;
     var hasPending = false;
     for (final op in ops) {
       hasPending = true;

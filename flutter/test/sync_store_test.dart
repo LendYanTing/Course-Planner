@@ -1,6 +1,8 @@
 import 'package:course_planner/core/time/user_time.dart';
 import 'package:course_planner/data/db/app_database.dart';
+import 'package:course_planner/data/local/entities_snapshot.dart';
 import 'package:course_planner/data/local/sync_store.dart';
+import 'package:course_planner/data/repo/entity_repo.dart';
 import 'package:course_planner/domain/entities.dart';
 import 'package:course_planner/domain/sync.dart';
 import 'package:drift/native.dart';
@@ -83,8 +85,7 @@ void main() {
     expect((await store.pendingOps()).single.operationId, 'b');
   });
 
-  test('conflicts stored and cleared', () async {
-    await store.saveConflict(ConflictRecord(
+  test('conflicts stored and cleared', () async {    await store.saveConflict(ConflictRecord(
       operationId: 'op1',
       entityType: EntityTypes.todo,
       entityId: 't1',
@@ -99,6 +100,90 @@ void main() {
     expect(conflicts.single.conflictingFields, ['title']);
     await store.removeConflict('op1');
     expect(await store.conflicts(), isEmpty);
+  });
+
+  test('server tombstone payloads are stored as deleted rows', () async {
+    // A conflict snapshot after a server-side delete is
+    // `{"deleted": true, "revision": N}` — no fields, no deletedAt. Storing it
+    // as a live row produced blank todos / name-less tags and empty entity ids.
+    for (final marker in ['deleted', 'missing']) {
+      final id = 'gone-$marker';
+      await store.upsertEntityRow(EntityRow(
+        entityType: EntityTypes.todo,
+        entityId: id,
+        revision: 3,
+        payload: {marker: true, 'revision': 3},
+      ));
+      final row = await store.entityRow(EntityTypes.todo, id);
+      expect(row, isNotNull);
+      expect(row!.deleted, isTrue, reason: '$marker marker hides the row');
+      expect(row.deletedAt, isNotNull, reason: '$marker marker becomes a tombstone');
+    }
+
+    // Ordinary payloads keep their live state.
+    await store.upsertEntityRow(EntityRow(
+      entityType: EntityTypes.todo,
+      entityId: 'live',
+      revision: 1,
+      payload: {'id': 'live', 'title': 'ok'},
+    ));
+    expect((await store.entityRow(EntityTypes.todo, 'live'))!.deleted, isFalse);
+  });
+
+  test('effectiveFor filters legacy tombstone rows with a null deletedAt', () async {
+    const tombstone = EntityRow(
+      entityType: EntityTypes.todo,
+      entityId: 'legacy-gone',
+      revision: 2,
+      payload: {'deleted': true, 'revision': 2},
+    );
+    const live = EntityRow(
+      entityType: EntityTypes.todo,
+      entityId: 'live',
+      revision: 1,
+      payload: {'id': 'live', 'title': '留下'},
+    );
+    const snapshot = EntitiesSnapshot(
+      rows: [tombstone, live],
+      pendingOps: [],
+      conflicts: [],
+    );
+    final effective = effectiveFor(snapshot, EntityTypes.todo);
+    expect(effective, hasLength(1));
+    expect(effective.single.payload['id'], 'live');
+  });
+
+  test('dropInvalidOps removes ops the API would reject', () async {
+    final now = DateTime.now().toUtc();
+    Future<void> queue(String opId, String entityId) => store.enqueueOp(PendingOperation(
+          operationId: opId,
+          entityType: EntityTypes.todo,
+          entityId: entityId,
+          operation: SyncOperations.delete,
+          baseRevision: 0,
+          changes: const {},
+          createdAt: now,
+        ));
+
+    await queue('empty', '');
+    await queue('malformed', 't1');
+    await queue('ok', '83e2c5d8-3372-47f2-8c52-3d7f10a60b45');
+
+    expect(await store.dropInvalidOps(), 2);
+    final left = await store.pendingOps();
+    expect(left.map((o) => o.operationId), ['ok']);
+    expect(await store.dropInvalidOps(), 0);
+  });
+
+  test('the repo never queues an op for an empty entity id', () async {
+    final repo = EntityRepo(db, store);
+    await repo.localDelete(entityType: EntityTypes.todo, entityId: '');
+    await repo.localUpdate(
+      entityType: EntityTypes.todo,
+      entityId: '',
+      changes: {'status': 'completed'},
+    );
+    expect(await store.pendingOps(), isEmpty);
   });
 
   test('enqueueOp serializes TZDateTime changes as ISO strings', () async {

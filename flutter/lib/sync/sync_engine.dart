@@ -85,6 +85,13 @@ class SyncEngine {
     final meta = await store.meta();
     final cursor = meta?.lastServerCursor ?? 0;
     debugPrint('[engine] syncOnce start cursor=$cursor');
+    // Self-heal the queue: an operation with an empty or malformed entity id
+    // (left by acting on a tombstone row) is rejected by the API and blocks
+    // every other op in the same push.
+    final dropped = await store.dropInvalidOps();
+    if (dropped > 0) {
+      debugPrint('[engine] dropped $dropped invalid pending ops');
+    }
     // Cursor level at the moment the push round starts. The follow-up pull
     // must anchor here (not on the post-push cursor): the push advances
     // lastServerCursor to the server's new cursor, but the mirror has NOT yet
@@ -185,6 +192,7 @@ class SyncEngine {
   Future<void> hardRefresh() async {
     final meta = await store.meta();
     // pause: nothing else runs while we hold the db transaction queue
+    await store.dropInvalidOps();
     await store.clearEntities();
     await store.saveMeta((meta ?? const AppMetaSnapshot()).copyWith(lastServerCursor: 0));
     await pull(after: 0);
@@ -205,6 +213,9 @@ class SyncEngine {
     final rows = await store.allEntities();
     final now = DateTime.now().toUtc();
     for (final row in rows) {
+      // Tombstones are already gone on the server; re-creating them would
+      // either fail or resurrect a payload with no entity fields.
+      if (row.deleted) continue;
       final payload = Map<String, dynamic>.from(row.payload)..remove('revision');
       await store.enqueueOp(PendingOperation(
         operationId: _uuid.v4(),

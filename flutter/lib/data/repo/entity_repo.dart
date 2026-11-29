@@ -61,6 +61,10 @@ class EntityRepo {
     required String entityId,
     required Map<String, dynamic> changes,
   }) async {
+    // Never queue an op the API will reject: a row decoded from a tombstone
+    // payload has no id, and an empty id fails the server's UUID validation
+    // for the whole push batch.
+    if (entityId.isEmpty) return;
     final row = await store.entityRow(entityType, entityId);
     final baseRevision = row?.revision ?? 0;
     final opId = _uuid.v4();
@@ -81,6 +85,7 @@ class EntityRepo {
     required String entityType,
     required String entityId,
   }) async {
+    if (entityId.isEmpty) return;
     final row = await store.entityRow(entityType, entityId);
     final baseRevision = row?.revision ?? 0;
     final opId = _uuid.v4();
